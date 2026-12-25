@@ -5,7 +5,7 @@ import cors from "cors";
 const app = express();
 
 const PORT = process.env.PORT || 10000;
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
 const SEARCH_PROVIDER = "Tavily";
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || "*";
 
@@ -71,7 +71,8 @@ app.get("/health", (_req, res) => {
     service: "second-mind-backend",
     model: MODEL,
     apiKeyConfigured: Boolean(process.env.GEMINI_API_KEY),
-    webSearchConfigured: Boolean(process.env.TAVILY_API_KEY),
+    webSearchConfigured: true,
+    webSearchMode: process.env.TAVILY_API_KEY ? "key" : "free-keyless",
     searchProvider: SEARCH_PROVIDER
   });
 });
@@ -101,21 +102,21 @@ app.post("/chat", async (req, res) => {
       });
     }
 
-    // Search credentials stay on the server. No paid search fallback is used.
+    // Tavily Search uses free keyless mode when no API key is configured.
     const searchEnabled = webSearch === true ||
       /(?:search (?:the )?(?:web|internet|online)|web search|google search|look up|latest|current price|today.s news|இணையத்தில்|வெப் சர்ச்|தேடிப்|தேடி|சமீபத்திய)/i.test(message);
     const requestModel = MODEL;
     let searchSources = [];
     if (searchEnabled) {
-      if (!process.env.TAVILY_API_KEY) return res.status(503).json({ok:false,error:"Web search is not connected yet. A search API connection is required; no search was performed."});
+      
       const question = message.replace(/^Preferred reply language:[\s\S]*?\n\n/, "");
       const query = question.replace(/^search (?:the )?(?:web|internet|online)\s*:?\s*/i, "").trim().slice(0,1000);
       const searchResponse = await fetch("https://api.tavily.com/search", {
         method:"POST", signal:AbortSignal.timeout(15000),
-        headers:{"Content-Type":"application/json", Authorization:"Bearer " + process.env.TAVILY_API_KEY},
+        headers:{"Content-Type":"application/json", ...(process.env.TAVILY_API_KEY ? {Authorization:"Bearer " + process.env.TAVILY_API_KEY} : {"X-Tavily-Access-Mode":"keyless"})},
         body:JSON.stringify({query,search_depth:"basic",max_results:6,include_answer:false,include_raw_content:false,auto_parameters:false})
       });
-      if (!searchResponse.ok) return res.status(502).json({ok:false,error:"Web search is unavailable or its free allowance has been reached. No search answer was generated."});
+      if (!searchResponse.ok) return res.status(502).json({ok:false,error:searchResponse.status === 429 ? "Free web search limit reached. Please try again later." : "Web search is temporarily unavailable. No search answer was generated."});
       const searchData = await searchResponse.json();
       searchSources = (searchData.results || []).filter(item => /^https?:\/\//i.test(item.url || ""))
         .map(item => ({title:String(item.title || item.url),url:item.url,snippet:String(item.content || "").slice(0,2000)})).slice(0,6);
