@@ -1,0 +1,15 @@
+{
+  "id": "/app",
+  "name": "2ndU - AI Assistant",
+  "short_name": "2ndU",
+  "description": "Your personal AI task assistant",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#087f5b",
+  "icons": [
+    {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
