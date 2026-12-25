@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "2ndU - AI Assistant",
-  "short_name": "2ndU",
+  "name": "2ND - AI Assistant",
+  "short_name": "2ND",
   "description": "Your personal AI task assistant",
   "start_url": "/app",
   "scope": "/",
