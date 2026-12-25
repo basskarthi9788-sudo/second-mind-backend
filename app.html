@@ -337,7 +337,7 @@ function setAccent(c,silent=false){document.documentElement.style.setProperty('-
 function setTextSize(v){document.documentElement.style.fontSize=v+'%';localStorage.setItem('secondMindTextSize',v)}function setFontFamily(v){document.body.style.fontFamily=v+',system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';localStorage.setItem('secondMindFont',v)}function loadFontSettings(){const f=localStorage.getItem('secondMindFont')||'Inter';const el=document.getElementById('fontFamily');if(el)el.value=f;setFontFamily(f);const z=localStorage.getItem('secondMindTextSize')||'100';const r=document.getElementById('textSize');if(r)r.value=z;setTextSize(z)}function toggleAvatarMenu(){document.getElementById('avatarMenu').classList.toggle('show')}function closeAvatarMenu(){document.getElementById('avatarMenu').classList.remove('show')}
 function applyTheme(){const mode=document.getElementById('themeMode').value;document.documentElement.dataset.theme=mode;document.documentElement.style.colorScheme=mode==='system'?'light dark':mode;localStorage.setItem('secondMindTheme',mode)}
 function loadSettings(){const l=localStorage.getItem('secondMindLanguage')||'English';document.getElementById('language').value=l;document.getElementById('safetyToggle').checked=localStorage.getItem('secondMindSafety')!=='false';document.getElementById('privacyToggle').checked=localStorage.getItem('secondMindPrivacy')!=='false';document.getElementById('suggestToggle').checked=localStorage.getItem('secondMindSuggestions')!=='false';document.getElementById('notificationToggle').checked=localStorage.getItem('secondMindNotifications')!=='false';document.getElementById('themeMode').value=localStorage.getItem('secondMindTheme')||'dark';document.getElementById('voiceSelect').value=localStorage.getItem('secondMindVoice')||'default';document.getElementById('voiceToggle').checked=localStorage.getItem('secondMindVoiceEnabled')==='true';const c=localStorage.getItem('secondMindAccent')||'#6d5dfc';setAccent(c,true);const z=localStorage.getItem('secondMindTextSize')||'100';document.getElementById('textSize').value=z;setTextSize(z);applyTheme()}
-async function createTaskFromInput(){const el=document.getElementById('taskInput');const t=el.value.trim();if(!t){el.focus();return}addTask(t);el.value='';updateTaskSuggestions();textarea.value=t;showPage('chat');await sendMessage()}
+async function createTaskFromInput(){const el=document.getElementById('taskInput');const t=el.value.trim();if(!t){el.focus();return}el.value='';updateTaskSuggestions();textarea.value=t;setAgentMode('agent',true);showPage('chat');await runAgentTask()}
 let recognition=null;let activeMic=null;function toggleMic(target){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){showToast('Voice input unavailable','Your browser does not support speech recognition.');return}if(activeMic){recognition.stop();return}recognition=new SpeechRecognition();recognition.lang=(localStorage.getItem('secondMindLanguage')||'English')==='Tamil'?'ta-IN':'en-SG';recognition.interimResults=true;recognition.continuous=false;activeMic=target;const input=target==='chat'?document.getElementById('task'):document.getElementById('taskInput');const btn=target==='chat'?document.getElementById('chatMic'):document.getElementById('taskMic');const old=input.value;btn.classList.add('recording');btn.textContent='⏹️';recognition.onresult=e=>{let text='';for(let i=e.resultIndex;i<e.results.length;i++)text+=e.results[i][0].transcript;input.value=old+(old?' ':'')+text;if(target==='chat')updateSuggestions();else updateTaskSuggestions()};recognition.onerror=()=>showToast('Voice input error','Please try again.');recognition.onend=()=>{btn.classList.remove('recording');btn.textContent='🎙️';activeMic=null;recognition=null};recognition.start()}
 function setVoice(v){localStorage.setItem('secondMindVoice',v);showToast('Voice changed','Assistant voice preference saved.')}
 function speakAssistant(text){if(localStorage.getItem('secondMindVoiceEnabled')!=='true'||!('speechSynthesis' in window))return;const u=new SpeechSynthesisUtterance(String(text).replace(/<[^>]*>/g,''));const v=localStorage.getItem('secondMindVoice')||'default';const voices=speechSynthesis.getVoices();const female=voices.find(x=>/female|zira|samantha|karen|moira|ava/i.test(x.name));const male=voices.find(x=>/male|daniel|alex|david|fred/i.test(x.name));if(v==='female'&&female)u.voice=female;if(v==='male'&&male)u.voice=male;if(v==='calm'){u.rate=.88;u.pitch=.95}if(v==='bright'){u.rate=1.05;u.pitch=1.15}if(v==='deep'){u.rate=.9;u.pitch=.75}speechSynthesis.cancel();speechSynthesis.speak(u)}
@@ -529,7 +529,40 @@ async function sendMessage(){
  }catch(error){if(thinking)thinking.remove();addMessage(esc('Unable to complete this request: '+error.message),'bot');}
  finally{clearTimeout(progress);button.disabled=false;textarea.focus();}
 }
-async function runAgentTask(){return sendMessage()}
+async function runAgentTask(){
+ const input=textarea;
+ if(!input)return;
+ const task=input.value.trim();
+ if(!task&&!attachedFile){input.focus();return}
+ const agentMode=document.getElementById('agentModeBtn')?.classList.contains('active');
+ if(!agentMode)return sendMessage();
+ if(attachedFile){showToast('File analysis unavailable','Agent mode currently accepts text tasks only.');return}
+ const list=document.getElementById('planList');
+ const status=document.getElementById('executionStatus');
+ const approval=document.getElementById('approvalArea');
+ const resultBox=document.getElementById('agentResult');
+ const steps=[
+  ['Understand your request','Identify the objective and constraints.'],
+  ['Plan the work','Prepare a safe response plan.'],
+  ['Process with AI','Ask the connected AI model to work on the task.'],
+  ['Verify and deliver','Return the result and explain any limits.']
+ ];
+ if(list)list.innerHTML=steps.map((x,i)=>'<div class="plan-step '+(i===0?'running':'')+'" id="agentStep'+i+'"><div class="step-icon">'+(i+1)+'</div><div><div class="step-title">'+x[0]+'</div><div class="step-detail">'+x[1]+'</div></div><div class="step-state">'+(i===0?'Working':'Queued')+'</div></div>').join('');
+ if(status)status.textContent='Understanding…';
+ if(approval)approval.innerHTML='';
+ if(resultBox)resultBox.style.display='none';
+ addMessage(esc(task),'user');
+ saveHistoryItem(task);
+ input.value='';
+ updateSuggestions();
+ if(isSensitiveTask(task)){
+  setPlanStep(0,'done','✓');setPlanStep(1,'running');if(status)status.textContent='Approval required';
+  if(approval)approval.innerHTML='<div class="approval-card"><strong>Permission checkpoint</strong><p>This request may involve sensitive information or an external action. The AI request is paused until you approve it. 2ND does not currently have connected tools to send, purchase, book, pay or change accounts.</p><div class="approval-actions"><button class="approve" onclick="approveAgentStep()">Approve AI processing once</button><button onclick="denyAgentStep()">Not now</button></div></div>';
+  window.pendingAgentTask={message:task};
+  return;
+ }
+ await executeAgentBackend(task);
+}
 collectInterfaceText();
 
 initPage();
