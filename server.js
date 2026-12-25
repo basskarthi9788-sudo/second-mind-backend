@@ -215,6 +215,10 @@ app.post("/chat", async (req, res) => {
 });
 
 app.get('/app', (_req,res) => res.sendFile(new URL('./app.html', import.meta.url).pathname));
+app.get('/manifest.json', (_req,res) => res.type('application/manifest+json').sendFile(new URL('./manifest.json', import.meta.url).pathname));
+app.get('/icon.svg', (_req,res) => res.type('image/svg+xml').sendFile(new URL('./icon.svg', import.meta.url).pathname));
+app.get('/sw.js', (_req,res) => res.type('application/javascript').set('Service-Worker-Allowed','/').sendFile(new URL('./sw.js', import.meta.url).pathname));
+
 
 const SHOP_STORES = {
  SG: ['amazon.sg','shopee.sg','lazada.sg','courts.com.sg','gaincity.com'],
